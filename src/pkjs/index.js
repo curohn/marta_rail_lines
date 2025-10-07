@@ -1,0 +1,226 @@
+// PebbleKit JS for MARTA Rail Lines app
+// 
+// SECURITY NOTE: API keys are provided by users through the watch interface,
+// never hardcoded in the application. Users must get their own free API key
+// from http://developer.itsmarta.com/
+
+var MARTA_API_URL = "http://developer.itsmarta.com/RealtimeTrain/RestServiceNextTrain/GetRealtimeArrivals";
+
+// Station ID to name mapping for MARTA API
+function getStationNameFromId(stationId) {
+  var stationMap = {
+    'N01': 'North Springs',
+    'N02': 'Sandy Springs', 
+    'N03': 'Dunwoody',
+    'N04': 'Medical Center',
+    'N05': 'Buckhead',
+    'N06': 'Lindbergh Center',
+    'N07': 'Arts Center',
+    'N08': 'Midtown',
+    'N09': 'North Avenue',
+    'N10': 'Civic Center', 
+    'N11': 'Peachtree Center',
+    'F01': 'Five Points',
+    'S01': 'Garnett',
+    'S02': 'West End',
+    'S03': 'Oakland City',
+    'S04': 'Lakewood/Ft McPherson',
+    'S05': 'East Point',
+    'S06': 'College Park',
+    'S07': 'Airport',
+    'W01': 'Hamilton E Holmes',
+    'W02': 'West Lake',
+    'W03': 'Ashby',
+    'W04': 'Vine City', 
+    'W05': 'Omni Dome',
+    'E01': 'Georgia State',
+    'E02': 'King Memorial',
+    'E03': 'Inman Park',
+    'E04': 'Edgewood Candler Park',
+    'E05': 'East Lake',
+    'E06': 'Decatur',
+    'E07': 'Avondale',
+    'E08': 'Kensington',
+    'E09': 'Indian Creek'
+  };
+  
+  return stationMap[stationId] || stationId;
+}
+
+// Listen for messages from the watch app
+Pebble.addEventListener('appmessage', function(e) {
+  console.log('Received message from watch: ' + JSON.stringify(e.payload));
+  
+  var message = e.payload.dummy;
+  
+  if (message === 'request_arrivals') {
+    var stationId = e.payload.station_id;  // Station ID
+    var apiKey = e.payload.api_key;        // API Key
+    
+    console.log('Requesting arrivals for station: ' + stationId + ' with API key: ' + apiKey);
+    
+    // Convert station ID to station name for MARTA API
+    var stationName = getStationNameFromId(stationId);
+    var url = MARTA_API_URL + '?stationName=' + encodeURIComponent(stationName);
+    
+    console.log('Making request to: ' + url);
+    
+    var xhr = new XMLHttpRequest();
+    xhr.timeout = 10000; // 10 second timeout
+    xhr.open('GET', url, true);
+    xhr.setRequestHeader('X-API-Key', apiKey);
+    
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState === 4) {
+        if (xhr.status === 200) {
+          try {
+            var response = JSON.parse(xhr.responseText);
+            console.log('MARTA API response:', response);
+            
+            if (response && response.length > 0) {
+              // Parse and send data back to watch
+              parseAndSendArrivals(response);
+            } else {
+              console.log('No train data available, using fallback');
+              sendErrorToWatch(); // Will trigger fallback to schedules
+            }
+          } catch (error) {
+            console.error('Error parsing MARTA API response:', error);
+            sendErrorToWatch();
+          }
+        } else {
+          console.error('MARTA API request failed with status:', xhr.status);
+          sendErrorToWatch();
+        }
+      }
+    };
+    
+    xhr.onerror = function() {
+      console.error('Network error occurred');
+      sendErrorToWatch();
+    };
+    
+    xhr.ontimeout = function() {
+      console.error('Request timed out');
+      sendErrorToWatch();
+    };
+    
+    xhr.send();
+  }
+});
+
+function parseAndSendArrivals(apiResponse) {
+  // MARTA API returns an array of train arrivals
+  var arrivals = [];
+  
+  if (Array.isArray(apiResponse)) {
+    for (var i = 0; i < Math.min(apiResponse.length, 8); i++) {
+      var train = apiResponse[i];
+      
+      // Convert direction to single letter
+      var directionLetter = 'N'; // Default
+      var directionStr = train.DIRECTION || '';
+      if (directionStr.toLowerCase().includes('south')) directionLetter = 'S';
+      else if (directionStr.toLowerCase().includes('east')) directionLetter = 'E'; 
+      else if (directionStr.toLowerCase().includes('west')) directionLetter = 'W';
+      else if (directionStr.toLowerCase().includes('north')) directionLetter = 'N';
+      
+      arrivals.push({
+        destination: train.DESTINATION || 'Unknown',
+        waitingTime: train.WAITING_TIME || 'N/A',
+        line: train.LINE || 'Unknown',
+        direction: directionLetter
+      });
+    }
+  }
+  
+  // Send parsed data to watch
+  var message = {
+    'message_type': 'arrivals_success',
+    'arrival_count': arrivals.length
+  };
+  
+  // Add arrival data to message
+  for (var i = 0; i < arrivals.length; i++) {
+    message['dest_' + i] = arrivals[i].destination;
+    message['time_' + i] = arrivals[i].waitingTime;
+    message['line_' + i] = arrivals[i].line;
+    message['dir_' + i] = arrivals[i].direction;
+  }
+  
+  console.log('Sending arrivals to watch:', message);
+  Pebble.sendAppMessage(message, function() {
+    console.log('Arrivals sent successfully');
+  }, function(e) {
+    console.log('Failed to send arrivals: ' + e.error.message);
+  });
+}
+
+function sendErrorToWatch() {
+  console.log('Sending error to watch - will use schedule fallback');
+  Pebble.sendAppMessage({
+    'message_type': 'arrivals_error'
+  }, function() {
+    console.log('Error message sent successfully');
+  }, function(e) {
+    console.log('Failed to send error message: ' + e.error.message);
+  });
+}
+
+// App lifecycle events
+Pebble.addEventListener('ready', function() {
+  console.log('PebbleKit JS ready!');
+});
+
+Pebble.addEventListener('showConfiguration', function() {
+  console.log('Showing configuration page');
+  
+  // Create a simple configuration page for API key
+  var configUrl = 'data:text/html,<!DOCTYPE html><html><head><title>MARTA Rail Lines Config</title></head><body>' +
+    '<h1>MARTA Rail Lines Configuration</h1>' +
+    '<div style="padding: 20px;">' +
+    '<label for="apiKey">MARTA API Key:</label><br>' +
+    '<input type="text" id="apiKey" placeholder="Enter your MARTA API key" style="width: 300px; padding: 10px; margin: 10px 0;"><br>' +
+    '<button onclick="saveConfig()" style="padding: 10px 20px; background: #007AFF; color: white; border: none; border-radius: 5px;">Save</button>' +
+    '</div>' +
+    '<script>' +
+    'function saveConfig() {' +
+    '  var apiKey = document.getElementById("apiKey").value;' +
+    '  var return_to = getQueryParam("return_to", "pebblejs://close#");' +
+    '  document.location = return_to + encodeURIComponent(JSON.stringify({apiKey: apiKey}));' +
+    '}' +
+    'function getQueryParam(variable, defaultValue) {' +
+    '  var query = location.search.substring(1);' +
+    '  var vars = query.split("&");' +
+    '  for (var i = 0; i < vars.length; i++) {' +
+    '    var pair = vars[i].split("=");' +
+    '    if (pair[0] === variable) { return decodeURIComponent(pair[1]); }' +
+    '  }' +
+    '  return defaultValue || false;' +
+    '}' +
+    '</script>' +
+    '</body></html>';
+    
+  Pebble.openURL(configUrl);
+});
+
+Pebble.addEventListener('webviewclosed', function(e) {
+  console.log('Configuration window closed');
+  
+  if (e.response) {
+    try {
+      var config = JSON.parse(decodeURIComponent(e.response));
+      console.log('Configuration data received:', config);
+      
+      // Send new API key to watch app
+      if (config.apiKey) {
+        Pebble.sendAppMessage({
+          'message_type': 'config_update',
+          'api_key': config.apiKey
+        });
+      }
+    } catch (error) {
+      console.error('Error parsing configuration:', error);
+    }
+  }
+});

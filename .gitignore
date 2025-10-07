@@ -1,0 +1,22 @@
+# Pebble build artifacts
+build/
+.lock-*
+
+# Screenshots
+*.png
+
+# Environment variables
+.env
+
+# IDE files
+.vscode/
+.cursor/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
