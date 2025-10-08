@@ -1,4 +1,4 @@
-# MARTA Rail Lines - Pebble App
+# Pebble MARTA
 
 A GPS-powered Pebble smartwatch app providing real-time MARTA train arrival information for Atlanta transit users.
 
