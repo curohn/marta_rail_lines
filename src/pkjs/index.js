@@ -4,7 +4,7 @@
 // never hardcoded in the application. Users must get their own free API key
 // from http://developer.itsmarta.com/
 
-var MARTA_API_URL = "http://developer.itsmarta.com/RealtimeTrain/RestServiceNextTrain/GetRealtimeArrivals";
+var MARTA_API_URL = "https://developer.itsmarta.com/RealtimeTrain/RestServiceNextTrain/GetRealtimeArrivals";
 
 // Station ID to name mapping for MARTA API
 function getStationNameFromId(stationId) {
@@ -45,6 +45,50 @@ function getStationNameFromId(stationId) {
   };
   
   return stationMap[stationId] || stationId;
+}
+
+// Get GPS location
+function getLocation() {
+  console.log('Getting GPS location...');
+  
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      function(position) {
+        var lat = position.coords.latitude;
+        var lng = position.coords.longitude;
+        console.log('GPS location found: ' + lat + ', ' + lng);
+        
+        // Send location back to watch
+        Pebble.sendAppMessage({
+          '10001': 'location_response',  // message_type
+          '10005': Math.round(lat * 1000000),  // latitude
+          '10006': Math.round(lng * 1000000)   // longitude
+        });
+      },
+      function(error) {
+        console.log('GPS error: ' + error.message);
+        // Send default Atlanta coordinates if GPS fails
+        // Send default coordinates
+        Pebble.sendAppMessage({
+          '10001': 'location_response', 
+          '10005': Math.round(33.7537 * 1000000),  // Five Points
+          '10006': Math.round(-84.3915 * 1000000)
+        });
+      },
+      {
+        timeout: 10000,
+        enableHighAccuracy: true
+      }
+    );
+  } else {
+    console.log('Geolocation not supported');
+    // Send default coordinates
+    Pebble.sendAppMessage({
+      '10001': 'location_response',
+      '10005': Math.round(33.7537 * 1000000),
+      '10006': Math.round(-84.3915 * 1000000) 
+    });
+  }
 }
 
 // Listen for messages from the watch app
@@ -106,6 +150,9 @@ Pebble.addEventListener('appmessage', function(e) {
     };
     
     xhr.send();
+  } else if (message === 'get_location') {
+    console.log('Location request received from watch');
+    getLocation();
   }
 });
 
@@ -157,7 +204,7 @@ function parseAndSendArrivals(apiResponse) {
 }
 
 function sendErrorToWatch() {
-  console.log('Sending error to watch - will use schedule fallback');
+  console.log('Sending error to watch');
   Pebble.sendAppMessage({
     'message_type': 'arrivals_error'
   }, function() {

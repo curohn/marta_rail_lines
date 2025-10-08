@@ -98,15 +98,14 @@ static void click_config_provider(void *context) {
   window_long_click_subscribe(BUTTON_ID_SELECT, 700, select_long_click_handler, NULL);
 }
 
-// GPS location handler
-static void location_handler(void *handler_context) {
-  APP_LOG(APP_LOG_LEVEL_INFO, "Location update received");
-  
-  // For now, use Atlanta Five Points as a default location
-  // In a real implementation, this would get GPS coordinates
-  s_user_lat = 33.7537;  // Five Points Station
-  s_user_lon = -84.3918;
+// Handle GPS location response
+static void location_received(float lat, float lng) {
+  s_user_lat = lat;
+  s_user_lon = lng;
   s_location_found = true;
+  
+  APP_LOG(APP_LOG_LEVEL_INFO, "GPS location received: %.6f, %.6f", 
+          (double)s_user_lat, (double)s_user_lon);
   
   // Find closest station
   int closest_station = find_closest_station(s_user_lat, s_user_lon);
@@ -116,7 +115,8 @@ static void location_handler(void *handler_context) {
     s_data_loaded = false; // Reset data for new station
     update_display();
     refresh_data(); // Get data for new station
-    APP_LOG(APP_LOG_LEVEL_INFO, "Switched to closest station: %d", closest_station);
+    APP_LOG(APP_LOG_LEVEL_INFO, "Switched to closest station: %d (%s)", 
+            closest_station, MARTA_STATIONS[closest_station].name);
   }
 }
 
@@ -339,8 +339,9 @@ static void init(void) {
   settings_window_init();
   settings_set_update_callback(settings_updated);
   
-  // Start with Five Points station (index 0)
-  s_current_station_index = 0;
+  // Set initial station based on GPS coordinates (Five Points default)
+  int closest_station = find_closest_station(s_user_lat, s_user_lon);
+  s_current_station_index = (closest_station >= 0) ? closest_station : 0;
   
   // Create main window
   s_main_window = window_create();
@@ -355,8 +356,8 @@ static void init(void) {
   // Start refresh timer
   s_refresh_timer = app_timer_register(1000, timer_callback, NULL);
   
-  // Start GPS location detection after 3 seconds
-  app_timer_register(3000, location_handler, NULL);
+  // Request GPS location after a short delay
+  app_timer_register(2000, (AppTimerCallback)request_gps_location, location_received);
   
   // Initial data load
   refresh_data();

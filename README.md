@@ -2,7 +2,7 @@
 
 A modern Pebble smartwatch application that provides real-time MARTA train information with intelligent GPS-based station detection and official MARTA branding.
 
-> **Note**: This application was primarily developed using GitHub Copilot AI assistance, showcasing the power of AI-powered development tools for creating functional smartwatch applications.
+> **Note**: This application was primarily developed using GitHub Copilot.
 
 ## Features
 

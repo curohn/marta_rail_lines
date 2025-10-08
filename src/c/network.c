@@ -8,6 +8,7 @@
 
 static NetworkStatus s_network_status = NETWORK_STATUS_IDLE;
 static ArrivalsCallback s_callback = NULL;
+static LocationCallback s_location_callback = NULL;
 static char s_api_key[MAX_API_KEY_LENGTH];
 static StationArrivals s_current_arrivals;
 
@@ -37,11 +38,8 @@ static MartaLine parse_line_from_string(const char* line_str) {
   return MARTA_LINE_RED; // Default
 }
 
-// Parse MARTA API response
-static void parse_arrivals_response(DictionaryIterator *iter) {
-  // Reset arrival count
-  s_current_arrivals.arrival_count = 0;
-  
+// Parse responses from JavaScript
+static void parse_response(DictionaryIterator *iter) {
   // Check message type
   Tuple *message_type_tuple = dict_find(iter, MESSAGE_KEY_message_type);
   if (!message_type_tuple) {
@@ -102,6 +100,17 @@ static void parse_arrivals_response(DictionaryIterator *iter) {
     }
   } else if (strcmp(message_type, "arrivals_error") == 0) {
     s_network_status = NETWORK_STATUS_FAILED;
+  } else if (strcmp(message_type, "location_response") == 0) {
+    // Handle GPS location response
+    Tuple *lat_tuple = dict_find(iter, 10005);  // Use numeric key for latitude
+    Tuple *lng_tuple = dict_find(iter, 10006);  // Use numeric key for longitude
+    
+    if (lat_tuple && lng_tuple && s_location_callback) {
+      float lat = lat_tuple->value->int32 / 1000000.0f;  // Convert from Pebble format
+      float lng = lng_tuple->value->int32 / 1000000.0f;
+      s_location_callback(lat, lng);
+    }
+    return; // Don't call arrivals callback for location updates
   } else if (strcmp(message_type, "config_update") == 0) {
     // Handle API key update
     Tuple *api_key_tuple = dict_find(iter, MESSAGE_KEY_api_key);
@@ -119,7 +128,7 @@ static void parse_arrivals_response(DictionaryIterator *iter) {
 // Handle successful HTTP response
 static void http_success_callback(DictionaryIterator *iter, void *context) {
   APP_LOG(APP_LOG_LEVEL_INFO, "HTTP request successful");
-  parse_arrivals_response(iter);
+  parse_response(iter);
 }
 
 // Handle failed HTTP outbox
@@ -156,8 +165,8 @@ void network_init(void) {
   if (persist_exists(API_KEY_STORAGE_KEY)) {
     persist_read_string(API_KEY_STORAGE_KEY, s_api_key, sizeof(s_api_key));
   } else {
-    // No default API key - users must configure their own
-    s_api_key[0] = '\0'; // Empty string
+    // No API key stored - user needs to set one through the watch interface
+    s_api_key[0] = '\0';
   }
   
   APP_LOG(APP_LOG_LEVEL_INFO, "Network initialized");
@@ -196,6 +205,28 @@ void request_station_arrivals(const char* station_id, const char* api_key, Arriv
     APP_LOG(APP_LOG_LEVEL_ERROR, "Failed to prepare outbox: %d", result);
     s_network_status = NETWORK_STATUS_FAILED;
     callback(NULL);
+  }
+}
+
+void request_gps_location(LocationCallback callback) {
+  if (!callback) return;
+  
+  s_location_callback = callback;
+  
+  // Send message to PebbleKit JS to get GPS location
+  DictionaryIterator *iter;
+  AppMessageResult result = app_message_outbox_begin(&iter);
+  
+  if (result == APP_MSG_OK) {
+    dict_write_cstring(iter, MESSAGE_KEY_dummy, "get_location");
+    
+    result = app_message_outbox_send();
+    
+    if (result != APP_MSG_OK) {
+      APP_LOG(APP_LOG_LEVEL_ERROR, "Failed to send GPS request: %d", result);
+    }
+  } else {
+    APP_LOG(APP_LOG_LEVEL_ERROR, "Failed to prepare GPS request: %d", result);
   }
 }
 

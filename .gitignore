@@ -8,6 +8,14 @@ build/
 # Environment variables
 .env
 
+# API key and test files
+*.backup
+*.tmp
+test_keys.txt
+api_key.txt
+test_config.json
+local_config.json
+
 # IDE files
 .vscode/
 .cursor/
@@ -20,3 +28,5 @@ Thumbs.db
 
 # Logs
 *.log
+
+.sh
