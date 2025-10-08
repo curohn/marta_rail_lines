@@ -2,6 +2,8 @@
 
 A GPS-powered Pebble smartwatch app providing real-time MARTA train arrival information for Atlanta transit users.
 
+> **Note**: This application was developed with GitHub Copilot assistance.
+
 ## Features
 
 - **GPS Auto-Detection** - Automatically finds your nearest MARTA station
