@@ -2,7 +2,6 @@
 #include "marta_data.h"
 #include "network.h"
 #include "settings.h"
-#include "timetable.h"
 
 // App state
 static Window *s_main_window;
@@ -335,7 +334,6 @@ static void timer_callback(void *context) {
 static void init(void) {
   // Initialize modules
   network_init();
-  timetable_init();
   settings_window_init();
   settings_set_update_callback(settings_updated);
   

@@ -121,7 +121,7 @@ static void update_display(void) {
       }
     } else {
       text_layer_set_text(s_current_key_layer, "No API key set");
-      text_layer_set_text(s_status_layer, "Using offline timetables");
+      text_layer_set_text(s_status_layer, "Configure key for live data");
     }
     
     text_layer_set_text(s_help_layer, "UP: Edit key\nDOWN: Clear key\nSELECT: Exit");

@@ -1,32 +1,19 @@
-# Pebble build artifacts
+# Pebble SDK
 build/
 .lock-*
 
-# Screenshots
-*.png
-
-# Environment variables
+# Security - Never commit API keys
 .env
-
-# API key and test files
 *.backup
 *.tmp
-test_keys.txt
-api_key.txt
-test_config.json
-local_config.json
+*api_key*
+*config*.json
 
-# IDE files
+# IDE & OS
 .vscode/
 .cursor/
-*.swp
-*.swo
-
-# OS files
 .DS_Store
-Thumbs.db
-
-# Logs
+*.swp
 *.log
 
 .sh
