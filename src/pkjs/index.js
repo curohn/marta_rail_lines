@@ -4,7 +4,12 @@
 // never hardcoded in the application. Users must get their own free API key
 // from http://developer.itsmarta.com/
 
-var MARTA_API_URL = "https://developer.itsmarta.com/RealtimeTrain/RestServiceNextTrain/GetRealtimeArrivals";
+var MARTA_API_URL = "https://developerservices.itsmarta.com:18096/itsmarta/railrealtimearrivals/developerservices/traindata";
+
+// Cache for API responses
+var cachedApiResponse = null;
+var cacheTimestamp = 0;
+var CACHE_DURATION = 30000; // 30 seconds cache
 
 // Station ID to name mapping for MARTA API
 function getStationNameFromId(stationId) {
@@ -14,17 +19,17 @@ function getStationNameFromId(stationId) {
     'N03': 'Dunwoody',
     'N04': 'Medical Center',
     'N05': 'Buckhead',
-    'N06': 'Lindbergh Center',
+    'N06': 'Lindbergh',
     'N07': 'Arts Center',
     'N08': 'Midtown',
-    'N09': 'North Avenue',
+    'N09': 'North Ave',
     'N10': 'Civic Center', 
     'N11': 'Peachtree Center',
     'F01': 'Five Points',
     'S01': 'Garnett',
     'S02': 'West End',
     'S03': 'Oakland City',
-    'S04': 'Lakewood/Ft McPherson',
+    'S04': 'Lakewood',
     'S05': 'East Point',
     'S06': 'College Park',
     'S07': 'Airport',
@@ -103,27 +108,45 @@ Pebble.addEventListener('appmessage', function(e) {
     
     console.log('Requesting arrivals for station: ' + stationId + ' with API key: ' + apiKey);
     
-    // Convert station ID to station name for MARTA API
-    var stationName = getStationNameFromId(stationId);
-    var url = MARTA_API_URL + '?stationName=' + encodeURIComponent(stationName);
+    // Check if we have cached data that's still fresh
+    var now = Date.now();
+    if (cachedApiResponse && (now - cacheTimestamp) < CACHE_DURATION) {
+      console.log('Using cached API response');
+      parseAndSendArrivals(cachedApiResponse, stationId);
+      return;
+    }
     
-    console.log('Making request to: ' + url);
+    // Use correct MARTA API format with apiKey parameter
+    var url = MARTA_API_URL + '?apiKey=' + encodeURIComponent(apiKey);
+    
+    console.log('Making fresh API request to: ' + url);
     
     var xhr = new XMLHttpRequest();
     xhr.timeout = 10000; // 10 second timeout
     xhr.open('GET', url, true);
-    xhr.setRequestHeader('X-API-Key', apiKey);
     
     xhr.onreadystatechange = function() {
       if (xhr.readyState === 4) {
         if (xhr.status === 200) {
           try {
             var response = JSON.parse(xhr.responseText);
-            console.log('MARTA API response:', response);
+            console.log('MARTA API raw response text:', xhr.responseText.substring(0, 500) + '...');
+            console.log('MARTA API response array length:', response ? response.length : 'null');
+            if (response && response.length > 0) {
+              console.log('First response item:', JSON.stringify(response[0], null, 2));
+              if (response.length > 1) {
+                console.log('Second response item:', JSON.stringify(response[1], null, 2));
+              }
+            }
             
             if (response && response.length > 0) {
-              // Parse and send data back to watch
-              parseAndSendArrivals(response);
+              // Cache the response
+              cachedApiResponse = response;
+              cacheTimestamp = Date.now();
+              console.log('Cached API response with', response.length, 'records');
+              
+              // Parse and send data back to watch, filtered by station
+              parseAndSendArrivals(response, stationId);
             } else {
               console.log('No train data available, using fallback');
               sendErrorToWatch(); // Will trigger fallback to schedules
@@ -156,28 +179,71 @@ Pebble.addEventListener('appmessage', function(e) {
   }
 });
 
-function parseAndSendArrivals(apiResponse) {
-  // MARTA API returns an array of train arrivals
+function parseAndSendArrivals(apiResponse, requestedStationId) {
+  // MARTA API returns an array of train arrivals for all stations
+  // We need to filter by the requested station
   var arrivals = [];
+  var targetStationName = getStationNameFromId(requestedStationId);
+  
+  console.log('Filtering arrivals for station ID:', requestedStationId, 'Name:', targetStationName);
   
   if (Array.isArray(apiResponse)) {
-    for (var i = 0; i < Math.min(apiResponse.length, 8); i++) {
+    var matchingTrains = [];
+    
+    // First, filter trains that match our target station EXACTLY
+    for (var i = 0; i < apiResponse.length; i++) {
       var train = apiResponse[i];
+      var trainStation = train.STATION || '';
       
-      // Convert direction to single letter
-      var directionLetter = 'N'; // Default
-      var directionStr = train.DIRECTION || '';
-      if (directionStr.toLowerCase().includes('south')) directionLetter = 'S';
-      else if (directionStr.toLowerCase().includes('east')) directionLetter = 'E'; 
-      else if (directionStr.toLowerCase().includes('west')) directionLetter = 'W';
-      else if (directionStr.toLowerCase().includes('north')) directionLetter = 'N';
+      // Check if this train arrival is EXACTLY for our target station
+      // Convert both to uppercase and normalize station names for exact matching
+      var normalizedTrainStation = trainStation.toUpperCase().replace(' STATION', '');
+      var normalizedTargetStation = targetStationName.toUpperCase().replace(' STATION', '');
       
-      arrivals.push({
+      if (normalizedTrainStation === normalizedTargetStation) {
+        matchingTrains.push(train);
+      }
+    }
+    
+    console.log('Found', matchingTrains.length, 'matching trains for station:', targetStationName);
+    
+    // Sort by waiting seconds (ascending - soonest first)
+    matchingTrains.sort(function(a, b) {
+      var aSeconds = parseInt(a.WAITING_SECONDS) || 9999;
+      var bSeconds = parseInt(b.WAITING_SECONDS) || 9999;
+      return aSeconds - bSeconds;
+    });
+    
+    // Remove duplicates by train ID - keep the one with shortest wait time
+    var uniqueTrains = [];
+    var seenTrainIds = {};
+    for (var i = 0; i < matchingTrains.length; i++) {
+      var train = matchingTrains[i];
+      var trainId = train.TRAIN_ID;
+      if (!seenTrainIds[trainId]) {
+        seenTrainIds[trainId] = true;
+        uniqueTrains.push(train);
+      }
+    }
+    
+    console.log('After deduplication:', uniqueTrains.length, 'unique trains');
+    
+    // Now process the first 8 unique trains
+    for (var i = 0; i < Math.min(uniqueTrains.length, 8); i++) {
+      var train = uniqueTrains[i];
+      
+      // Direction is already a single letter in MARTA API (N, S, E, W)
+      var directionLetter = train.DIRECTION || 'N';
+      
+      var arrival = {
         destination: train.DESTINATION || 'Unknown',
         waitingTime: train.WAITING_TIME || 'N/A',
         line: train.LINE || 'Unknown',
         direction: directionLetter
-      });
+      };
+      
+      arrivals.push(arrival);
+      console.log('Adding arrival:', JSON.stringify(arrival));
     }
   }
   

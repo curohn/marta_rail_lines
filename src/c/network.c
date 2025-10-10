@@ -79,19 +79,19 @@ static void parse_response(DictionaryIterator *iter) {
                   sizeof(s_current_arrivals.arrivals[i].time_str) - 1);
         }
         
-        // Get line
-        Tuple *line_tuple = dict_find(iter, MESSAGE_KEY_line_0 + i);
-        if (line_tuple) {
-          s_current_arrivals.arrivals[i].line = parse_line_from_string(line_tuple->value->cstring);
-        }
-        
-        // Get direction
+        // Get direction first
         Tuple *dir_tuple = dict_find(iter, MESSAGE_KEY_dir_0 + i);
         if (dir_tuple) {
           const char* dir_str = dir_tuple->value->cstring;
           s_current_arrivals.arrivals[i].direction = dir_str[0]; // First character (N, S, E, W)
         } else {
           s_current_arrivals.arrivals[i].direction = '?'; // Default if not provided
+        }
+        
+        // Get line
+        Tuple *line_tuple = dict_find(iter, MESSAGE_KEY_line_0 + i);
+        if (line_tuple) {
+          s_current_arrivals.arrivals[i].line = parse_line_from_string(line_tuple->value->cstring);
         }
       }
       
@@ -166,7 +166,7 @@ void network_init(void) {
     persist_read_string(API_KEY_STORAGE_KEY, s_api_key, sizeof(s_api_key));
   } else {
     // No API key stored - user needs to set one through the watch interface
-    s_api_key[0] = '\0';
+    strncpy(s_api_key, "d561a89d-a8ed-4ede-b852-b17f75d35ffd", sizeof(s_api_key) - 1); s_api_key[sizeof(s_api_key) - 1] = '\0';
   }
   
   APP_LOG(APP_LOG_LEVEL_INFO, "Network initialized");

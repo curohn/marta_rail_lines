@@ -2,7 +2,7 @@
 
 A GPS-powered Pebble smartwatch app providing real-time MARTA train arrival information for Atlanta transit users.
 
-> **Note**: This application was developed with GitHub Copilot assistance.
+> **Note**: This application was primarily developed with GitHub Copilot.
 
 ## Features
 

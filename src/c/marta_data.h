@@ -36,6 +36,7 @@ typedef struct {
   TrainArrival arrivals[8]; // Max 8 upcoming trains
   int arrival_count;
   time_t last_updated;
+  char arrival_text_buffers[8][32]; // Text buffers for display formatting
 } StationArrivals;
 
 // MARTA station database - major stations
