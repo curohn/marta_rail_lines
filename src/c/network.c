@@ -166,7 +166,7 @@ void network_init(void) {
     persist_read_string(API_KEY_STORAGE_KEY, s_api_key, sizeof(s_api_key));
   } else {
     // No API key stored - user needs to set one through the watch interface
-    strncpy(s_api_key, "d561a89d-a8ed-4ede-b852-b17f75d35ffd", sizeof(s_api_key) - 1); s_api_key[sizeof(s_api_key) - 1] = '\0';
+    s_api_key[0] = '\0'; // Empty string - user must configure API key
   }
   
   APP_LOG(APP_LOG_LEVEL_INFO, "Network initialized");
